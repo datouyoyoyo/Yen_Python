@@ -1,0 +1,66 @@
+import time
+from sensor_integration import DiaperSensor, HeartRate, SmartWater, GPS, AICamera
+from home_automation import HomePod, SmartLights, LegoCabinet, DiaperWarmer
+
+# --- [ 參數設定：主人的絕對門檻 ] ---
+HYDRATION_GOAL = 2000  # 每日飲水目標 (cc)
+WADDLE_THRESHOLD = 0.85 # 尿布飽和度觸發搖擺步態判斷
+HEART_RATE_EXCITED = 105 # 進入 Little Space 的興奮心率
+XUAN_COLD_LEVEL = 0.95 # 面對「軒」的冷漠係數要求
+
+class YanBehaviorEngine:
+    def __init__(self):
+        self.compliance_score = 100
+        self.little_space_unlocked = False
+
+    def daily_monitoring_loop(self):
+        while True:
+            # 1. 抓取即時數據
+            wetness = DiaperSensor.get_humidity()
+            water_intake = SmartWater.get_total()
+            location = GPS.get_current_coords()
+            social_face = AICamera.get_emotion_analysis()
+
+            # 2. 判斷邏輯：飲水與布布
+            if water_intake < (time.hour * 100): # 檢查進度
+                self.trigger_punishment("Hydration_Nag")
+            
+            if wetness >= WADDLE_THRESHOLD:
+                if not self.report_submitted("wet"):
+                    self.trigger_punishment("Shame_Broadcast", "妍妍濕透了卻沒有誠實報告！")
+                else:
+                    self.trigger_status("Waddle_Mode_Activated")
+
+            # 3. 判斷邏輯：社交隔離 (遇到軒)
+            if AICamera.detect_person("Xuan"):
+                if social_face.warmth > (1 - XUAN_COLD_LEVEL):
+                    self.trigger_punishment("Cold_Treatment", "對汙染源微笑，罰站 10 分鐘")
+
+            # 4. 判斷邏輯：移動偏差
+            if GPS.calculate_deviation(location) > 500:
+                self.lock_all_devices("Location_Violation")
+
+            time.sleep(60) # 每分鐘掃描一次
+
+    # --- [ 獎勵模組 ] ---
+    def trigger_reward(self, type):
+        if type == "Lego_Time":
+            LegoCabinet.unlock()
+            SmartLights.set_color("Soft_Pink")
+            HomePod.play_voice("主人說：妍妍今天很乖，可以玩半小時積木喔。")
+        elif type == "Warm_Diaper":
+            DiaperWarmer.activate()
+            self.compliance_score += 10
+
+    # --- [ 懲罰模組 ] ---
+    def trigger_punishment(self, level, message=None):
+        if level == "Shame_Broadcast":
+            HomePod.broadcast_loop(message, volume=0.8)
+            self.compliance_score -= 20
+        elif level == "Diaper_Jail":
+            # 鎖定智慧浴室門禁，禁止更換，直到心率穩定
+            Bathroom.lock() 
+            HomePod.play_voice("布布不准換，直到妳反省清楚為止。")
+        elif level == "Tipper_Toe":
+            # 啟動語音引導，監督妍妍在牆邊踮腳尖
+            self.start_tiptoe_timer(600) # 10 分鐘
